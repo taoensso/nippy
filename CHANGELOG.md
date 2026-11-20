@@ -2,6 +2,70 @@ This project uses [**Break Versioning**](https://www.taoensso.com/break-versioni
 
 ---
 
+# `v3.10.0` (2026-12-02)
+
+- **Dependency**: [on Clojars](https://clojars.org/com.taoensso/nippy/versions/3.10.0)
+- **Versioning**: [Break Versioning](https://www.taoensso.com/break-versioning)
+
+This is a **security and maintenance release**, recommended for all users.
+
+Fixes a pair of vulnerabilities, including possible **remote code execution** for users who **thaw bytes that an untrusted party could supply or modify**.
+
+May be **BREAKING** for a small number of users. If you persist Java Serializable objects (especially exceptions), please **thaw representative saved data** with v3.10.0 using your usual [allowlist](https://cljdoc.org/d/com.taoensso/nippy/CURRENT/api/taoensso.nippy#*thaw-serializable-allowlist*) before updating production. See **PLEASE REVIEW** for more.
+
+As always, please **test carefully** before updating against production data and **report any unexpected problems** - thank you! 🙏
+
+Folks that run Nippy at scale or maintain a library that depends on Nippy can [request early notice](https://github.com/taoensso/nippy/security/policy) of future security releases.
+
+My sincere apologies for the vulnerabilities, and for any hassle updating!
+
+\- [Peter Taoussanis](https://www.taoensso.com)
+
+## Rolling updates
+
+Updating Nippy with a **rolling deployment** (>1 coexisting Nippy version)?
+
+Then as always please ensure you **update step by step** (e.g. v3.8 → v3.9 → v3.10) to ensure that any new types have read support fully deployed before corresponding writes might happen.
+
+## Since v3.9.0 (2026-09-06)
+
+### 👉 PLEASE REVIEW
+
+See **linked commit** for important details:
+
+- [mod] [sec] `thaw`: check all Serializable classes \[0d86f0a] ([advisory](https://github.com/taoensso/nippy/security/advisories/GHSA-3j76-gphv-mwch))
+
+### Other breaking
+
+- [mod] Legacy deftype: throw when class missing \[b34860c]
+
+### Other security
+
+- [sec] Records, deftypes: validate classes before use \[13b23eb] ([advisory](https://github.com/taoensso/nippy/security/advisories/GHSA-r257-vm5v-7wqc))
+- [sec] `thaw`: keep passwords out of exceptions \[5b920de]
+
+### Misc improvements
+
+- [fix] `*thaw-xform*`: fix early termination \[56545dc]
+- [fix] Custom types: throw on keyword id collision \[24a2c0a]
+- [fix] Doubles: keep sign of -0.0 \[4890176]
+- [fix] Deftypes: keep metadata of field values \[4fba83d]
+- [fix] `public-types-spec`: fix payload specs \[7a27d3e]
+- [fix] [#192] Tests: relax generative refreeze check \[a29a866]
+- [new] `java.sql.Timestamp`: add read support \[741f566]
+- [prf] `thaw`: skip copy before LZ4 decompress \[c803f10]
+- [prf] `freeze-to-out!`: grow chunk to needed size \[1438339]
+- [doc] Wiki: note that sorted colls lose comparator \[167bc55]
+- [nop] Schema: reserve type id 127 \[a7d99b3]
+
+### New byte output
+
+v3.10 changes the [byte output](https://github.com/taoensso/nippy#stability-of-byte-output) of `-0.0` doubles, and of deftypes with metadata on their field values.
+
+Almost no one should care about this, but mentioning for the tiny minority of users that depend on Nippy's byte output remaining stable.
+
+---
+
 # `v3.9.0` (2026-09-06)
 
 - **Dependency**: [on Clojars](https://clojars.org/com.taoensso/nippy/versions/3.9.0)
