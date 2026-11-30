@@ -684,7 +684,7 @@
     (write-typed-din x (dout_))
     (let [c      (class x)
           fields (impl/get-basis-fields c)
-          wf     (fn [^java.lang.reflect.Field f] (write-typed (.get f x) bb dout_))]
+          wf     (fn [^java.lang.reflect.Field f] (write-typed+meta (.get f x) bb dout_))]
       (if (impl/target-release>= 370)
         (do ; With field count prefix
           (write-id        bb sc/id-deftype)

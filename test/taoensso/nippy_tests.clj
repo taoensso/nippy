@@ -722,6 +722,9 @@
       (is (some?                        (nippy/extend-thaw :nippy-tests/collide1  [s] nil)) "Same id may re-extend")
       (is (throws? :ex-info "collision" (nippy/extend-thaw :nippy-tests/collide30 [s] nil)))])
 
+   (testing "Deftype fields keep metadata"
+     (is (= {:m 1} (meta (first @(thaw (freeze (nippy/->StressType (with-meta [1] {:m 1}) nil))))))))
+
    (testing "Low-level nested Nippy calls in custom extensions"
      (is
        (do
