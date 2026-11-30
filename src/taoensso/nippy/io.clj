@@ -613,6 +613,10 @@
 
 (writer java.util.Date          sc/id-util-date (.putLong  bb (.getTime  x)))
 (writer java.sql.Date           sc/id-sql-date  (.putLong  bb (.getTime  x)))
+(when (impl/target-release>= 3100) ; Else written as `java.util.Date`
+  (writer java.sql.Timestamp sc/id-sql-timestamp
+    (.putLong bb (.getTime  x))
+    (.putInt  bb (.getNanos x))))
 (writer java.net.URI            sc/id-uri       (write-str bb (.toString x)))
 (writer java.util.regex.Pattern sc/id-regex     (write-str bb (.toString x)))
 (writer java.util.UUID          sc/id-uuid
@@ -1408,6 +1412,7 @@
 
         sc/id-util-date   (java.util.Date. (.readLong ibr))
         sc/id-sql-date    (java.sql.Date.  (.readLong ibr))
+        sc/id-sql-timestamp (doto (java.sql.Timestamp. (.readLong ibr)) (.setNanos (.readInt ibr)))
         sc/id-uuid        (java.util.UUID. (.readLong ibr) (.readLong ibr))
         sc/id-uri         (java.net.URI.   (read-typed ibr))
 

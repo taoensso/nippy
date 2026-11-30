@@ -150,6 +150,13 @@
 
    (is (= "-0.0"   (str (thaw (freeze -0.0)))) "Sign of -0.0 kept")
 
+   (testing "java.sql.Timestamp"
+     (let [x  (doto (java.sql.Timestamp. 1700000000123) (.setNanos 123456789))
+           ba (.array (doto (java.nio.ByteBuffer/allocate 13) (.put sc/id-sql-timestamp) (.putLong (.getTime x)) (.putInt (.getNanos x))))]
+       [(is (= x (nippy/fast-thaw ba)) "Readable with any target release")
+        (is (= ((juxt class identity) (thaw (freeze x)))
+               ((juxt class identity) (if (impl/target-release>= 3100) x (java.util.Date. (.getTime x))))))]))
+
    (is (throws? Exception (thaw (freeze test-data {:password "malformed"}))))
    (is (throws? Exception (thaw (freeze test-data {:password [:salted "p"]}))))
    (is (throws? Exception (thaw (freeze test-data {:password [:salted "p"]}))))

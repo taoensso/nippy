@@ -92,6 +92,7 @@
    91  [:uuid      [[:bytes 16]]]
    90  [:util-date [[:bytes 8]]]
    92  [:sql-date  [[:bytes 8]]]
+   125 [:sql-timestamp [[:bytes 12]]] ; Added v3.10.0 (2026), <epoch-millis><nanos>
 
    ;; JVM >=8
    79  [:time-instant  [[:bytes 12]]]

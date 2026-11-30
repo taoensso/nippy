@@ -13,7 +13,7 @@
 
 (def target-release
   "When freezing values, Nippy will target compatibility with the Nippy version
-  specified here: 325 for Nippy v3.2.5, etc.
+  specified here: 325 for Nippy v3.2.5, 3100 for v3.10.0, etc.
 
   Used to help ease data migration for changes to core data types.
 
