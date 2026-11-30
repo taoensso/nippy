@@ -82,7 +82,9 @@
          [:elements {:read 4 :multiplier 2 :unsigned? true}]]
 
         ; Type has payload of <short-count> bytes, followed by
-        ; <unsigned-int-count>*2 (multiplier) elements
+        ; <unsigned-int-count>*2 (multiplier) elements.
+        ; NB unsigned counts are stored as <count> + <signed min>,
+        ; e.g. <count> - 128 for a 1 byte count.
 
       Note that `payload-spec` can be handy for skipping over items in
       data stream without fully reading every item."

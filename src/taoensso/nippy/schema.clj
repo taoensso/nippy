@@ -146,31 +146,31 @@
    31  [:sorted-map-lg [[:elements {:read 4 :multiplier 2}]]]
    26  [:queue-lg      [[:elements {:read 4}]]]
 
-   25  [:meta  [[:elements 1]]]
+   25  [:meta  [[:elements 2]]] ; [<meta> <val>]
    58  [:regex [[:elements 1]]]
    71  [:uri   [[:elements 1]]]
 
    ;; BigInteger based
    44  [:bigint     [[:bytes {:read 4}]]]
    45  [:biginteger [[:bytes {:read 4}]]]
-   62  [:bigdec     [[:bytes 4]
-                     [:bytes {:read 4}]]]
+   62  [:bigdec     [[:bytes {:read 4}]
+                     [:bytes 4]]]
    70  [:ratio      [[:bytes {:read 4}]
                      [:bytes {:read 4}]]]
 
    ;; Arrays
    53  [:byte-array-0    []]
-   7   [:byte-array-sm   [[:elements {:read 1}]]]
-   15  [:byte-array-md   [[:elements {:read 2}]]]
-   2   [:byte-array-lg   [[:elements {:read 4}]]]
+   7   [:byte-array-sm   [[:bytes {:read 1}]]]
+   15  [:byte-array-md   [[:bytes {:read 2}]]]
+   2   [:byte-array-lg   [[:bytes {:read 4}]]]
 
    107 [:string-array-lg [[:elements {:read 4}]]] ; Added v3.5.0 (2025-04-15)
    115 [:object-array-lg [[:elements {:read 4}]]]
 
-   118 [:int-array-lg    [[:elements {:read 4}]]] ; Added v3.7.0 (2026-07-22)
-   119 [:long-array-lg   [[:elements {:read 4}]]]
-   120 [:float-array-lg  [[:elements {:read 4}]]]
-   121 [:double-array-lg [[:elements {:read 4}]]]
+   118 [:int-array-lg    [[:bytes {:read 4 :multiplier 4}]]] ; Added v3.7.0 (2026-07-22)
+   119 [:long-array-lg   [[:bytes {:read 4 :multiplier 8}]]]
+   120 [:float-array-lg  [[:bytes {:read 4 :multiplier 4}]]]
+   121 [:double-array-lg [[:bytes {:read 4 :multiplier 8}]]]
 
    ;; Serializable
    75  [:sz-sm [[:bytes {:read 1}] [:elements 1]]]
@@ -182,7 +182,7 @@
    104 [:meta-protocol-key []]
 
    ;; Necessarily without size information
-   122 [:deftype            nil]
+   122 [:deftype [[:elements 1] [:elements {:read 1 :unsigned? true}]]] ; [<class-name> <field> ...]
    82  [:prefixed-custom-md nil]
    59  [:cached-0           nil]
    63  [:cached-1           nil]
