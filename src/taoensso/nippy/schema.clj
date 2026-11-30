@@ -197,6 +197,8 @@
 
    124 [:shared-dict [[:bytes 10] [:elements 1]]] ; Added v3.9.0 (2026), Ref. `shared-dict`
 
+   127 [:reserved nil] ; Unused, kept as possible future prefix for 2-byte type ids
+
    ;;; DEPRECATED (only support thawing)
    ;; Desc-sorted by deprecation date
 
