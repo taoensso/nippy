@@ -19,7 +19,7 @@
     (str "Expected password form: "
       "[<#{:salted :cached}> <password-string>].\n "
       "See `aes128-encryptor` docstring for details!")
-    {:typed-password typed-password}))
+    {:given-type (type typed-password)})) ; Not value, keep secrets out of logs, etc.
 
 (defn- destructure-typed-pwd [typed-password]
   (if (vector? typed-password)

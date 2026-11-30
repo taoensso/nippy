@@ -154,6 +154,10 @@
    (is (throws? Exception (thaw (freeze test-data {:password [:salted "p"]}))))
    (is (throws? Exception (thaw (freeze test-data {:password [:salted "p"]}))))
 
+   (testing "Passwords kept out of exceptions"
+     [(is (not (re-find #"sekret" (pr-str (truss/throws (thaw (byte-array 8) {:password [:salted "sekret"]}))))))
+      (is (not (re-find #"sekret" (pr-str (truss/throws (freeze "payload"    {:password          "sekret"}))))))])
+
    (is
      (= "payload"
        (thaw (freeze "payload" {:password [:salted "pwd"] :encryptor nippy/aes128-cbc-encryptor})

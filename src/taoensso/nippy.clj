@@ -594,7 +594,7 @@
                ([e msg]
                 (truss/ex-info! (str "Thaw failed. " msg)
                   {:opts
-                   (assoc opts
+                   (assoc (dissoc opts :password) ; Keep secrets out of logs, etc.
                      :compressor compressor
                      :encryptor  encryptor)
 

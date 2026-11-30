@@ -46,7 +46,12 @@
 (defn   take-ba ^bytes [n ^bytes ba] (java.util.Arrays/copyOf ba ^int n)) ; Pads if ba too small
 (defn  utf8->ba ^bytes [^String s] (.getBytes s "UTF-8"))
 (defn- add-salt ^bytes [?salt-ba ba] (if ?salt-ba (enc/ba-concat ?salt-ba ba) ba))
-(defn pwd-as-ba ^bytes [utf8-or-ba] (if (string? utf8-or-ba) (utf8->ba utf8-or-ba) (truss/have enc/bytes? utf8-or-ba)))
+(defn pwd-as-ba ^bytes [utf8-or-ba]
+  (enc/cond
+    (string?    utf8-or-ba) (utf8->ba utf8-or-ba)
+    (enc/bytes? utf8-or-ba)           utf8-or-ba
+    :else ; Not value, keep secrets out of logs, etc.
+    (truss/ex-info! "Expected password string or byte array" {:given-type (type utf8-or-ba)})))
 
 (comment (seq (pwd-as-ba "foo")))
 
