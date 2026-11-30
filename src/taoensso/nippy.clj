@@ -770,7 +770,7 @@
 
     * ℕ∈[1, 128]           - 0 byte overhead. You are responsible for managing ids.
     * (Namespaced) keyword - 2 byte overhead. Keyword will be hashed to 16 bit int,
-                             collisions will throw at compile-time.
+                             collisions will throw.
 
   NB: be careful about extending to interfaces, Ref. <http://goo.gl/6gGRlU>.
 
@@ -795,11 +795,13 @@
           ;; Unprefixed [cust byte id][payload]:
           `(.writeByte ~dout (unchecked-byte ~(impl/coerce-custom-type-id custom-type-id))))]
 
-    `(extend-type ~type
-       impl/INativeFreezable   (~'native-freezable? [~'_] true)
-       impl/ICustomFreezable   (~'custom-freezable? [~'_] true)
-       io/IWriteTypedNoMeta    (~'write-typed       [~x ~'_ ~'dout_] (io/write-typed-din ~x (~'dout_)))
-       io/IWriteTypedNoMetaDin (~'write-typed-din   [~x ~(with-meta dout {:tag 'java.io.DataOutput})] ~write-id-form ~@body))))
+    `(do
+       ~@(when (keyword? custom-type-id) [`(impl/claim-custom-type-id! ~custom-type-id)])
+       (extend-type ~type
+         impl/INativeFreezable   (~'native-freezable? [~'_] true)
+         impl/ICustomFreezable   (~'custom-freezable? [~'_] true)
+         io/IWriteTypedNoMeta    (~'write-typed       [~x ~'_ ~'dout_] (io/write-typed-din ~x (~'dout_)))
+         io/IWriteTypedNoMetaDin (~'write-typed-din   [~x ~(with-meta dout {:tag 'java.io.DataOutput})] ~write-id-form ~@body)))))
 
 (defmacro extend-thaw
   "Extends Nippy to support thawing of a custom type with given id:
@@ -811,6 +813,7 @@
   [custom-type-id [din] & body]
   (impl/assert-custom-type-id custom-type-id)
   `(do
+     ~@(when (keyword? custom-type-id) [`(impl/claim-custom-type-id! ~custom-type-id)])
      (when (contains? *custom-readers* ~(impl/coerce-custom-type-id custom-type-id))
        (println (str "Warning: resetting Nippy thaw for custom type with id: " ~custom-type-id)))
 

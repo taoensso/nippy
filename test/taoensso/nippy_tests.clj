@@ -717,6 +717,11 @@
          (let [mr (MyRec. "basic" "fancy")]
            (=  mr (thaw (freeze mr)))))))
 
+   (testing "Keyword ids with colliding hashes"
+     [(is (some?                        (nippy/extend-thaw :nippy-tests/collide1  [s] nil)))
+      (is (some?                        (nippy/extend-thaw :nippy-tests/collide1  [s] nil)) "Same id may re-extend")
+      (is (throws? :ex-info "collision" (nippy/extend-thaw :nippy-tests/collide30 [s] nil)))])
+
    (testing "Low-level nested Nippy calls in custom extensions"
      (is
        (do

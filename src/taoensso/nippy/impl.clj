@@ -698,6 +698,18 @@
   (coerce-custom-type-id 77)
   (coerce-custom-type-id :foo/bar))
 
+(defonce ^:private custom-type-id-owners_ (atom {})) ; {<hash-id> <kw>}
+
+(defn claim-custom-type-id!
+  "Throws if given keyword id's hash id is already used by another keyword."
+  [kw]
+  (let [hash-id (coerce-custom-type-id kw)
+        owners  (swap! custom-type-id-owners_ (fn [m] (if (contains? m hash-id) m (assoc m hash-id kw))))
+        owner   (get owners hash-id)]
+    (when-not (= owner kw)
+      (truss/ex-info! "Custom type id hash collision; please choose a different id"
+        {:id kw, :collides-with owner}))))
+
 (defn read-edn [edn]
   (try
     (enc/read-edn {:readers *data-readers*} edn)
