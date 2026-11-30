@@ -213,7 +213,7 @@
     (write-long-legacy bb n)))
 
 (defn write-double [^ByteBuffer bb ^double n]
-  (if (zero? n)
+  (if (== (Double/doubleToRawLongBits n) 0) ; +0.0 only, -0.0 needs its sign
     (do (write-id bb sc/id-double-0))
     (do (write-id bb sc/id-double) (.putDouble bb n))))
 

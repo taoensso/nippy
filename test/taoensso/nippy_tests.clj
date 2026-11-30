@@ -148,6 +148,8 @@
                            #(freeze % {:compressor nippy/zstd-compressor}))
                      test-data)))
 
+   (is (= "-0.0"   (str (thaw (freeze -0.0)))) "Sign of -0.0 kept")
+
    (is (throws? Exception (thaw (freeze test-data {:password "malformed"}))))
    (is (throws? Exception (thaw (freeze test-data {:password [:salted "p"]}))))
    (is (throws? Exception (thaw (freeze test-data {:password [:salted "p"]}))))
