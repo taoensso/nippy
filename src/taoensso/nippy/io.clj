@@ -1203,11 +1203,21 @@
         (let [sz-ba content]
           (read-sz!! (ByteArrayInputStream. sz-ba) class-name))))))
 
+(defn- class-for-name
+  "Returns named class iff it implements given interface, otherwise throws.
+  Checks before initializing class so that payloads can't run the static
+  initializers of arbitrary classes."
+  ^Class [^Class interface class-name]
+  (let [c (clojure.lang.RT/classForNameNonLoading class-name)]
+    (if (.isAssignableFrom interface c)
+      c
+      (truss/ex-info! "Unexpected class type" {:class-name class-name, :expected interface}))))
+
 (let [class-method-sig (into-array Class [clojure.lang.IPersistentMap])]
   (defn read-record [^IByteReader ibr class-name]
     (let [content (read-typed ibr)]
       (try
-        (let [c   (clojure.lang.RT/classForName class-name)
+        (let [c   (class-for-name clojure.lang.IRecord class-name)
               ctr (.getMethod c "create" class-method-sig)]
           (.invoke ctr c (into-array Object [content])))
 
@@ -1229,13 +1239,13 @@
         (if legacy?
           ;; No field count in payload so we need the class. Without it there's
           ;; no way to skip the fields, so best we can do is throw.
-          (count (impl/get-basis-fields (clojure.lang.RT/classForName class-name)))
+          (count (impl/get-basis-fields (class-for-name clojure.lang.IType class-name)))
           (read-sm-ucount ibr))
 
         field-vals (read-deftype-fields ibr num-fields)] ; Always read all fields first
 
     (try
-      (let [c   (clojure.lang.RT/classForName class-name)
+      (let [c   (class-for-name clojure.lang.IType class-name)
             ctr (aget (.getConstructors c) 0)
             num-fields-exp (count (impl/get-basis-fields c))]
 
