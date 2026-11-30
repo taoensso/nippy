@@ -1,4 +1,6 @@
 [
+  {"name": "java.time.LocalDate"},
+  {"name": "java.time.Ser"},
   {
     "name": "taoensso.graal_tests.GraalType",
     "fields": [

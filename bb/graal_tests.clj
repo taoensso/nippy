@@ -30,6 +30,7 @@
     (shell (executable bin-dir "native-image")
       "--features=clj_easy.graal_build_time.InitClojureClasses"
       "-H:ReflectionConfigurationFiles=test/taoensso/graal-reflection-config.json"
+      "-H:SerializationConfigurationFiles=test/taoensso/graal-serialization-config.json"
       "--no-fallback" "-jar" "target/graal-tests.jar" "graal_tests")))
 
 (defn run-tests []
