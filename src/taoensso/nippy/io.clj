@@ -1025,7 +1025,7 @@
 
         (let [init (if transient? (transient to) to)
               rf   (if transient? rf! rf*)
-              rf   (if-let [xf taoensso.nippy/*thaw-xform*] ((impl/xform* xf) rf) rf)]
+              rf   (if-let [xf taoensso.nippy/*thaw-xform*] (impl/xform-rf xf rf) rf)]
           (rf (enc/reduce-n (fn [acc _] (rf acc (read-typed ibr))) init n)))))))
 
 (defn read-vec [^IByteReader ibr ^long n]
@@ -1092,7 +1092,7 @@
           rf2        (if transient? rf2! rf2*)]
 
       (if-let [xf taoensso.nippy/*thaw-xform*]
-        (let [rf ((impl/xform* xf) rf1)] (rf (enc/reduce-n (fn [acc _] (rf acc (enc/map-entry (read-typed ibr) (read-typed ibr)))) init n)))
+        (let [rf (impl/xform-rf xf rf1)] (rf (enc/reduce-n (fn [acc _] (rf acc (enc/map-entry (read-typed ibr) (read-typed ibr)))) init n)))
         (let [rf                   rf2 ] (rf (enc/reduce-n (fn [acc _] (rf acc                (read-typed ibr) (read-typed ibr)))  init n)))))))
 
 (defn- read-kvs-via-rt-map [^IByteReader ibr ^long n]

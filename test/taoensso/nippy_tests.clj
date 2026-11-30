@@ -1479,6 +1479,9 @@
 
    (is (= (binding [nippy/*thaw-xform* (map (fn [x] (/ 1 0)))] (thaw (freeze []))) []) "rf not run on empty colls")
 
+   (is (= (binding [nippy/*thaw-xform* (take 2)] (thaw (freeze [[1 2 3] {:a 1 :b 2 :c 3} :dropped]))) [[1 2] {:a 1 :b 2}])
+     "Early termination doesn't misalign later reads")
+
    (let [ex (truss/throws :default (binding [nippy/*thaw-xform* (map (fn [x] (/ 1 0)))] (thaw (freeze [:a :b]))))]
      (is (= (-> ex ex-cause ex-cause ex-data :call) '(rf acc in)) "Error thrown via `*thaw-xform*`"))])
 

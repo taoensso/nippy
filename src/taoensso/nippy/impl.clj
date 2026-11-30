@@ -624,7 +624,22 @@
 (extend-protocol ICustomFreezable Object (custom-freezable? [_] false))
 
 (defmacro editable? [coll] `(instance? clojure.lang.IEditableCollection ~coll))
-(defn xform* [xform] (truss/catching-xform {:error/msg "Error thrown via `*thaw-xform*`"} xform))
+(defn xform-rf
+  "Returns given reducing fn wrapped with `*thaw-xform*`. If the xform terminates
+  early (`take`, etc.), stops calling `rf` but never returns `reduced` so that
+  readers will still consume all of a collection's elements from their input."
+  [xform rf]
+  (let [rf    ((truss/catching-xform {:error/msg "Error thrown via `*thaw-xform*`"} xform) rf)
+        done_ (volatile! false)]
+    (fn
+      ([acc] (rf acc))
+      ([acc x]
+       (if @done_
+         acc
+         (let [acc (rf acc x)]
+           (if (reduced? acc)
+             (do (vreset! done_ true) @acc)
+             (do                       acc))))))))
 
 (def get-basis-fields
   "Returns [`java.lang.reflect.Field` ...] for given class."
