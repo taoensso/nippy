@@ -183,7 +183,8 @@
 
       - Will allow ANY class to use Nippy's `Serializable` support (unsafe).
       - And will record {<class-name> <frequency-allowed>} for the <=1000
-        classes that ~most frequently made use of this support.
+        classes that ~most frequently made use of this support. When
+        thawing, this includes classes contained in thawed objects.
 
     `get-recorded-serializable-classes` returns the recorded state.
 
@@ -195,13 +196,15 @@
     this predicate (unsafe) to record information about which classes have
     been using Nippy's `Serializable` support in your environment.
 
-    Once some time has passed, you can check the recorded state. If you're
-    satisfied that all recorded classes are safely `Serializable`, you can
-    then merge the recorded classes into Nippy's default allowlist/s, e.g.:
+    Once some time has passed, you can check the recorded state, and add
+    the recorded classes that you trust to Nippy's default allowlist/s, e.g.:
 
-    (alter-var-root #'thaw-serializable-allowlist*
-      (fn [_] (into default-thaw-serializable-allowlist
-                (keys (get-recorded-serializable-classes)))))"
+    (alter-var-root #'nippy/*thaw-serializable-allowlist*
+      (fn [_] (into nippy/default-thaw-serializable-allowlist
+                #{\"my.app.MyClass1\" \"my.app.MyClass2\"})))
+
+    See the `*thaw-serializable-allowlist*` docstring for what to avoid
+    (fns, wildcards, etc.)."
 
     [class-name]
     (when-let [p (lock_)] @p)

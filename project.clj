@@ -40,6 +40,7 @@
      "-Dtaoensso.elide-deprecated=true"
      "-Dtaoensso.nippy.thaw-serializable-allowlist-base=base.1, base.2"
      "-Dtaoensso.nippy.thaw-serializable-allowlist-add=add.1 , add.2"
+     "-Dclojure.serializable.fns=true" ; For tests, Clojure >= v1.12.7 won't serialize fns by default
      ;; Target release is consumed at compile time; run `lein clean` after changing.
      #_"-Dtaoensso.nippy.target-release=360"]
 

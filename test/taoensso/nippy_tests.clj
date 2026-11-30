@@ -1386,6 +1386,47 @@
         (contains? (nippy/get-recorded-serializable-classes) semcn)
         "Special \"allow-and-record\" allowlist records classes")])
 
+   (testing "Allowlist covers every class in object's graph"
+     (binding [nippy/*thaw-serializable-allowlist* nippy/default-thaw-serializable-allowlist]
+       (let [payload ; Serializable payload with arbitrary declared class name
+             (fn [type-id declared-cn x]
+               (let [baos (java.io.ByteArrayOutputStream.)
+                     _    (.writeObject (java.io.ObjectOutputStream. baos) x)
+                     ba   (.toByteArray baos)]
+                 (byte-array
+                   (concat [type-id (count declared-cn)] (.getBytes ^String declared-cn)
+                     (if (= type-id sc/id-sz-sm) (nippy/fast-freeze ba) ba)))))
+
+             unthawable (fn [x] (-> x :nippy/unthawable (select-keys [:cause :disallowed-class-names])))
+             quarantined {:cause :quarantined, :disallowed-class-names #{"java.util.TreeMap"}}
+             tree-map    (java.util.TreeMap.)]
+
+         [(let [ex1 (ex-info "msg" {:a [1 2.0 "3" :k 'sym String (repeat 2 :x)] :b #{(MyRec. 1 {2 3})} :c (map inc [1 2]) :d (java.util.HashMap. {1 2})} (Exception. "cause"))
+                _   (doall (:c (ex-data ex1))) ; Unrealized seqs include (disallowed) fns for Clojure < v1.12.2
+                ex2 (nippy/fast-thaw (nippy/fast-freeze ex1))]
+            (is (= [(ex-data ex1) (ex-message (ex-cause ex1))]
+                   [(ex-data ex2) (ex-message (ex-cause ex2))])
+              "Common data and exception classes are allowed when nested"))
+
+          (let [tree-set (java.util.TreeSet.)
+                ex-data* {:k1 tree-map, :k2 [tree-set]}
+                thawed   (nippy/fast-thaw (nippy/fast-freeze (ex-info "msg" ex-data*)))]
+            [(is (= {:cause :quarantined, :disallowed-class-names #{"java.util.TreeMap" "java.util.TreeSet"}}
+                    (unthawable thawed))
+               "Other nested classes are quarantined, and all named")
+             (is (= ex-data* (ex-data (nippy/read-quarantined-serializable-object-unsafe! thawed))))])
+
+          (is (= quarantined (unthawable (nippy/fast-thaw (payload sc/id-sz-sm "java.net.URI" tree-map))))
+            "Declared class name can't be used to smuggle in another class")
+
+          (is (= {:cause :quarantined, :disallowed-class-names #{"clojure.lang.AFunction"}}
+                (binding [nippy/*thaw-serializable-allowlist* #{"clojure.lang.ExceptionInfo" "clojure.core*"}]
+                  (unthawable (nippy/fast-thaw (nippy/fast-freeze (ex-info "msg" {:k inc}))))))
+            "Fns need explicit opt-in, even when allowed by wildcard")
+
+          (is (throws? Exception (nippy/fast-thaw (payload sc/id-sz-sm_ "java.net.URI" tree-map)))
+            "Legacy payloads can't be quarantined, so throw")])))
+
    (testing "Legacy unlength-prefixed payloads"
      (let [ba (read-resource-bytes "data/legacy-serializable-v2.14.0.npy")
            expected {:class java.util.ArrayList

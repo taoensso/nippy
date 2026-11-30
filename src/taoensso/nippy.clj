@@ -213,7 +213,7 @@
   #{"*"})
 
 (def default-thaw-serializable-allowlist
-  "A set of common safe class names to allow to be frozen using Java's
+  "A set of common safe class names to allow to be thawed using Java's
   `Serializable` interface. PRs welcome for additions.
   See also `*thaw-serializable-allowlist*`."
   #{"[Z" "[B" "[S" "[I" "[J" "[F" "[D" "[C" "[Ljava.lang.String;"
@@ -257,37 +257,71 @@
     - Does NOT implement Nippy's native freeze  protocol.
     - DOES     implement Java's  `Serializable` interface.
 
-  In this case, an allowlist will be checked to see if Java's
-  `Serializable` interface may be used.
-
-  This is a security measure to prevent possible Remote Code Execution
-  (RCE) when thawing malicious payloads. See [1] for details.
-
-  If `freeze` encounters a disallowed `Serializable` class, it will throw.
-  If `thaw`   encounters a disallowed `Serializable` class, it will:
-
-    - Throw if it's not possible to safely quarantine the object
-      (object was frozen with Nippy < v2.15.0-final).
-
-    - Otherwise it will return a safely quarantined object of form
-      `{:nippy/unthawable {:class-name <> :content <quarantined-ba>}}`.
-      - Quarantined objects may be manually unquarantined with
-        `read-quarantined-serializable-object-unsafe!`.
+  In this case, an allowlist is checked to see if Java's `Serializable`
+  interface may be used. This is a security measure to prevent possible
+  Remote Code Execution (RCE) when thawing malicious payloads (see [1], [2]).
 
   There are 2x allowlists:
     - `*freeze-serializable-allowlist*` ; Checked when freezing
     -   `*thaw-serializable-allowlist*` ; Checked when thawing
 
   Example allowlist values:
-    - `(fn allow-class? [class-name] true)`            ; Arbitrary predicate fn
-    - `#{\"java.lang.Throwable\", \"clojure.lang.*\"}` ; Set of class names
-    - `\"allow-and-record\"`                           ; Special value, see [2]
-
-    Note that class names in sets may contain \"*\" wildcards.
+    - `(fn allow-class? [class-name] true)`             ; Arbitrary predicate fn
+    - `#{\"java.lang.Throwable\", \"my.app.errors.*\"}` ; Class names, may use \"*\" wildcards
+    - `\"allow-and-record\"`                            ; Special value, see [3]
 
   Default allowlist values are:
-    - default-freeze-serializable-allowlist ; `{\"*\"}` => allow any class
+    - default-freeze-serializable-allowlist ; `#{\"*\"}` => allow any class
     -   default-thaw-serializable-allowlist ; A set of common safe classes
+
+  When freezing:
+    If the allowlist rejects the object's class, Nippy skips Java
+    serialization and tries its remaining fallbacks.
+
+  When thawing:
+    The allowlist is checked for the object's class AND for every class the
+    object contains (in its fields, an exception's ex-data or causes, etc.),
+    since Java can run code from any of these.
+
+    If any are disallowed, `thaw` replaces the whole object with
+    `{:nippy/unthawable {:class-name <name> :disallowed-class-names #{...}
+                         :content <quarantined-ba>}}`.
+
+    You may manually unquarantine this map with `read-quarantined-serializable-object-unsafe!`.
+
+    Disallowed objects frozen with Nippy < v2.15.0 cannot be safely quarantined,
+    so `thaw` will throw in these cases.
+
+    The following are always allowed WITHIN an allowed object:
+      - Superclasses of allowed classes, and nested classes (`Outer$Nested`)
+        of allowed top-level classes.
+      - Common data types: arrays, enums, Clojure records, strings, numbers,
+        dates, URIs, UUIDs, standard Clojure collections/seqs/keywords/symbols,
+        common Java lists and hash maps/sets, and `java.*`/`javax.crypto.*`/
+        `javax.net.ssl.*`/`clojure.lang.*` exceptions.
+
+    Most other classes need explicit allowing, e.g.: other exceptions (library,
+    other `javax.*`), other Java colls (`TreeMap`, `ConcurrentHashMap`),
+    `java.io.File`, `java.net.URL`, custom/library classes, vars, and fns.
+
+    For safety:
+      - Allow only classes you trust to be safely read from possibly
+        malicious data, since allowed classes may run their own code.
+      - Prefer exact class names. Wildcards for packages you don't control
+        (e.g. \"clojure.lang.*\", \"java.util.*\") are NOT safe: they'll match
+        classes that can be used to run arbitrary code.
+      - Prefer to keep fns out of frozen objects, since thawed data can
+        cause allowed fns to be called. Allowing a fn needs
+        \"clojure.lang.AFunction\" as well as the fn's own class (whose name
+        often changes between builds), and with Clojure >= v1.12.7 also the
+        `clojure.serializable.fns=true` JVM property. Note that custom
+        comparators of sorted colls can be fns, and that with Clojure < v1.12.2
+        unrealized lazy seqs contain fns: realize them before freezing, e.g.
+        with `vec`.
+
+    Allowlists guard against code execution, not resource exhaustion. To
+    limit e.g. array sizes, or to reject most of the always-allowed classes
+    above, see the JVM-wide `jdk.serialFilter`.
 
   Allowlist values may be overridden with `binding`, `alter-var-root`, or:
 
@@ -305,19 +339,20 @@
       - The \"base\" property/var to REPLACE Nippy's default allowlists.
       - The \"add\"  property/var to ADD TO  Nippy's default allowlists.
 
-  The special `\"allow-and-record\"` value is also possible, see [2].
+  A property/var value of \"allow-and-record\" is also supported, see [3].
 
   Upgrading from an older version of Nippy and unsure whether you've been
-  using Nippy's `Serializable` support, or which classes to allow? See [2].
+  using Nippy's `Serializable` support, or which classes to allow? See [3].
 
   See also `taoensso.encore/name-filter` for a util to help easily build
   more advanced predicate functions.
 
-  Thanks to Timo Mihaljov (@solita-timo-mihaljov) for an excellent report
-  identifying this vulnerability.
+  Thanks to Timo Mihaljov (@solita-timo-mihaljov) for the excellent report
+  that identified the original vulnerability [1].
 
-  [1] https://github.com/ptaoussanis/nippy/issues/130
-  [2] See `allow-and-record-any-serializable-class-unsafe`."]
+  [1] https://github.com/taoensso/nippy/issues/130
+  [2] https://github.com/taoensso/nippy/security/advisories/GHSA-3j76-gphv-mwch
+  [3] See `allow-and-record-any-serializable-class-unsafe`."]
 
   (enc/defonce ^{:dynamic true :doc doc} *freeze-serializable-allowlist*
     (impl/parse-allowlist default-freeze-serializable-allowlist

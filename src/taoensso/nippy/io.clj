@@ -1142,13 +1142,174 @@
       (str "No reader provided for custom type id: " type-id)
       {:type-id type-id, :prefixed? prefixed?})))
 
-(defn read-sz!!
-  "Reads object using Java `Serializable`. May be unsafe!"
-  [^java.io.InputStream input-stream class-name]
+(let [;; Common data classes that are always allowed when contained in an
+      ;; allowed object. Hard-coded (not user-configurable) for convenience,
+      ;; so we're responsible for keeping these safe: remove or limit entries
+      ;; if problems emerge.
+      ;;
+      ;; Threat model: an attacker that controls the bytes thawed, in an app
+      ;; with only the JDK, Clojure, and common libs. Risks that need a rogue
+      ;; or app-specific class to already be on the classpath are out of scope
+      ;; (e.g. a rogue class named to match a prefix or wildcard below).
+      ;;
+      ;; Hard rule: thawing must never run code chosen by the input. So NEVER
+      ;; add anything that can be invoked (fns, vars, etc.) or that'd call into
+      ;; its content when read (Java sorted colls call comparators, etc.). Only
+      ;; exception: Java hash colls, which call only the `hashCode`/`equals`/
+      ;; `compareTo` of their (checked) content.
+      ;;
+      ;; Best effort: also exclude classes with a known (not speculative) risk
+      ;; from common libs treating them as more than data. So far only
+      ;; `java.io.File`: Ring serves the content of a `File` response body.
+      support-class?
+      (enc/name-filter
+        #{"java.lang.Boolean" "java.lang.Character" "java.lang.Byte"  "java.lang.Short"
+          "java.lang.Integer" "java.lang.Long"      "java.lang.Float" "java.lang.Double"
+          "java.lang.String"  "java.math.BigInteger" "java.math.BigDecimal"
+          "java.lang.StackTraceElement" "java.net.URI" "java.util.UUID" "java.util.Date"
+          "java.util.regex.Pattern"
+          "java.sql.Date" "java.sql.Time" "java.sql.Timestamp"
+          "java.time.Ser" "java.time.chrono.Ser" "java.time.zone.Ser" "org.joda.time.*"
+
+          "java.util.ArrayList" "java.util.LinkedList" "java.util.Arrays$ArrayList"
+          "java.util.Collections$EmptyList"     "java.util.Collections$UnmodifiableList"
+          "java.util.Collections$EmptyMap"      "java.util.Collections$EmptySet"
+          "java.util.Collections$SingletonList" "java.util.Collections$SingletonMap"
+          "java.util.Collections$SingletonSet"
+          "java.util.Collections$UnmodifiableMap" "java.util.Collections$UnmodifiableSet"
+          "java.util.Collections$UnmodifiableCollection"
+          "java.util.HashMap" "java.util.LinkedHashMap" "java.util.HashSet" "java.util.LinkedHashSet"
+          "java.util.CollSer" ; `List/of`, `Map/of`, `Set/of`, etc.
+          "java.util.concurrent.atomic.AtomicReference"
+
+          "clojure.lang.Keyword"  "clojure.lang.Symbol" "clojure.lang.BigInt" "clojure.lang.Ratio"
+          "clojure.lang.MapEntry" "clojure.lang.RT$DefaultComparator"
+          "clojure.lang.APersistentMap"   "clojure.lang.PersistentArrayMap" "clojure.lang.PersistentHashMap"
+          "clojure.lang.PersistentTreeMap" "clojure.lang.PersistentStructMap"
+          "clojure.lang.APersistentVector" "clojure.lang.PersistentVector"
+          "clojure.lang.PersistentHashSet" "clojure.lang.PersistentTreeSet"
+          "clojure.lang.PersistentList"    "clojure.lang.PersistentQueue"
+          "clojure.lang.LazySeq"     "clojure.lang.Cons"       "clojure.lang.ArraySeq"
+          "clojure.lang.ChunkedCons" "clojure.lang.ArrayChunk" "clojure.lang.StringSeq"
+          "clojure.lang.LongRange"   "clojure.lang.Range"      "clojure.lang.Repeat"})
+
+      user-allowed? impl/thaw-serializable-allowed?
+      disallowed-classes ; Returns nil, or names of classes that need allowing
+      (fn [^Class c supers_]
+        (let [cn (.getName c)]
+          (enc/cond
+            ;; Fns can be made to run by data that contains them, and would match
+            ;; wildcards like "my.app.*" - so they need an extra explicit opt-in
+            (.isAssignableFrom clojure.lang.AFunction c)
+            (not-empty
+              (cond-> []
+                (not (user-allowed? "clojure.lang.AFunction"))        (conj "clojure.lang.AFunction")
+                (not (or (user-allowed? cn) (contains? @supers_ cn))) (conj cn)))
+
+            :let [idx      (.indexOf cn "$")
+                  outer-cn (when (pos? idx) (subs cn 0 idx))] ; When nested class
+
+            (or
+              (.isArray c) ; Elements are checked individually
+              (not (.isAssignableFrom java.io.Serializable c)) ; Can't be instantiated
+              (contains? @supers_ cn) ; Superclass of allowed class
+              (support-class?     cn)
+              (.isEnum c)
+              (.isAssignableFrom clojure.lang.IRecord c)
+              (and
+                (.isAssignableFrom Throwable c)
+                (or
+                  (.startsWith cn "java.")         (.startsWith cn "clojure.lang.")
+                  (.startsWith cn "javax.crypto.") (.startsWith cn "javax.net.ssl.")))
+
+              ;; User allowlist checked last so that "allow-and-record" will
+              ;; record only the classes that actually need allowing
+              (and outer-cn (support-class? outer-cn))
+              (user-allowed? cn)
+              (and outer-cn (user-allowed?  outer-cn)))
+            nil
+
+            :else [cn])))
+
+      prim-classes
+      {"boolean" Boolean/TYPE "byte" Byte/TYPE    "short" Short/TYPE   "char"   Character/TYPE
+       "int"     Integer/TYPE "long" Long/TYPE    "float" Float/TYPE   "double" Double/TYPE
+       "void"    Void/TYPE}]
+
+  (defn- sz-ois
+    "Returns an `ObjectInputStream` that can read only classes that are:
+      - Allowed by `*thaw-serializable-allowlist*`
+      - Superclasses or nested classes of an allowed class
+      - Common data: support classes, arrays, enums, records, core exceptions
+
+    Deserializing an object may run code from ANY class named in its stream,
+    so each is checked. On reading any other class: adds its name to the
+    `disallowed_` set, and has Java skip all objects of that class."
+    ^java.io.ObjectInputStream [^java.io.InputStream in disallowed_]
+    (let [loader  (.getClassLoader IByteReader) ; As default `resolveClass` for calls from here
+          supers_ (volatile! #{})
+
+          ;; Java handles `ClassNotFoundException` by skipping the class's objects
+          ;; (without instantiating them) but continuing to read. This lets us
+          ;; find ALL the disallowed classes in a stream, rather than just the first.
+          implied_ (volatile! #{}) ; Superclasses of disallowed classes
+          disallowed!
+          (fn [cns ^Class ?c] ; `?c` is nil for proxies
+            ;; Don't name classes that'd be allowed by allowing one already named
+            (let [implied?
+                  (when-let [c ?c]
+                    (let [cn  (.getName c)
+                          idx (.indexOf cn "$")]
+                      (loop [sc (.getSuperclass c)]
+                        (when sc
+                          (vswap! implied_ conj (.getName sc))
+                          (recur (.getSuperclass sc))))
+                      (or
+                        (contains? @implied_ cn)
+                        (and
+                          (pos? idx)
+                          (contains? @disallowed_ (subs cn 0 idx))
+                          (not (.isAssignableFrom clojure.lang.AFunction c))))))]
+
+              (when-not implied? (vswap! disallowed_ into cns))
+              (throw
+                (ClassNotFoundException.
+                  (str "Disallowed by `taoensso.nippy/*thaw-serializable-allowlist*`: " cns)))))]
+
+      (proxy [java.io.ObjectInputStream] [in]
+        (resolveClass [^java.io.ObjectStreamClass desc]
+          (let [cn (.getName desc)
+                ^Class c (or (get prim-classes cn) (Class/forName cn false loader))] ; Doesn't init
+            (if-let [cns (disallowed-classes c supers_)]
+              (disallowed! cns c)
+              (loop [sc (.getSuperclass c)]
+                (if sc
+                  (do (vswap! supers_ conj (.getName sc)) (recur (.getSuperclass sc)))
+                  c)))))
+
+        (resolveProxyClass [interface-names] ; Dynamic proxy (rare), resolve as default would
+          (if-let [cns (not-empty (filterv #(not (user-allowed? %)) (cons "java.lang.reflect.Proxy" interface-names)))]
+            (disallowed! cns nil)
+            (let [ifaces (mapv (fn [cn] (Class/forName cn false loader)) interface-names)
+                  non-public
+                  (enc/rfirst
+                    (fn [^Class c] (not (java.lang.reflect.Modifier/isPublic (.getModifiers c))))
+                    ifaces)]
+
+              (java.lang.reflect.Proxy/getProxyClass
+                (if non-public (.getClassLoader ^Class non-public) loader)
+                (into-array Class ifaces)))))))))
+
+(defn- read-sz!!
+  "Reads object using Java `Serializable`, returns object or unthawable.
+  Given `disallowed_` volatile set, reads only allowed classes (see `sz-ois`).
+  Otherwise reads any class, may be unsafe!"
+  [^java.io.InputStream in class-name disallowed_]
   (try
-    (let [obj (.readObject (java.io.ObjectInputStream. input-stream))] ; May be unsafe!
+    (let [ois (if disallowed_ (sz-ois in disallowed_) (java.io.ObjectInputStream. in))
+          obj (.readObject ^java.io.ObjectInputStream ois)]
       (try
-        (cast (Class/forName class-name) obj)
+        (cast (Class/forName class-name false (.getClassLoader IByteReader)) obj) ; Doesn't init
         (catch Exception e
           {:nippy/unthawable
            {:type  :serializable
@@ -1167,25 +1328,48 @@
         :content    nil
         :exception  e}})))
 
+(defonce ^:private sz-warned_ (atom #{})) ; Class names warned about
+
 (defn read-sz [^IByteReader ibr class-name legacy?]
-  (if legacy?
+  (let [sz-ba       (when-not legacy? (read-bytes ibr)) ; Legacy has no length prefix
+        allowed?    (impl/thaw-serializable-allowed? class-name)
+        disallowed_ (volatile! (if allowed? #{} #{class-name}))
+        result
+        (when allowed?
+          (read-sz!!
+            (if legacy? (.toInputStream ibr) (ByteArrayInputStream. sz-ba))
+            class-name disallowed_))]
 
-    ;; Serialized object directly to stream WITHOUT length prefix
-    (if (impl/thaw-serializable-allowed? class-name)
-      (read-sz!! (.toInputStream ibr)    class-name)
-      (truss/ex-info! ; No way to skip bytes, so best we can do is throw
-        "Cannot thaw object: `taoensso.nippy/*thaw-serializable-allowlist*` check failed. This is a security feature. See `*thaw-serializable-allowlist*` docstring or https://github.com/ptaoussanis/nippy/issues/130 for details!"
-        {:class-name class-name}))
+    (enc/cond
+      :let [disallowed @disallowed_] ; Class name of object and/or of anything in its graph
+      (empty? disallowed) result
 
-    (let [sz-ba (read-bytes ibr)]
-      (if (impl/thaw-serializable-allowed?       class-name)
-        (read-sz!! (ByteArrayInputStream. sz-ba) class-name)
+      legacy? ; No way to skip bytes, so best we can do is throw
+      (truss/ex-info!
+        "Cannot thaw object: `taoensso.nippy/*thaw-serializable-allowlist*` check failed. This is a security feature. See `*thaw-serializable-allowlist*` docstring or https://github.com/taoensso/nippy/issues/130 for details!"
+        {:class-name class-name, :disallowed-class-names disallowed})
+
+      :else
+      (do
+        ;; Help users notice objects that are quarantined only for their content,
+        ;; since these thawed without problem before content was checked
+        (let [warned @sz-warned_]
+          (when (and allowed? (< (count warned) 100) (not-every? warned disallowed))
+            (swap! sz-warned_ into disallowed)
+            (binding [*out* *err*]
+              (println
+                (str "Warning: Nippy quarantined a Serializable object (" (pr-str class-name) ") "
+                  "that contains class/es not allowed by `taoensso.nippy/*thaw-serializable-allowlist*`: "
+                  (pr-str disallowed) ". See that var's docstring for details. "
+                  "Warns once per class.")))))
+
         {:nippy/unthawable
          {:type  :serializable
           :cause :quarantined
 
-          :class-name class-name
-          :content    sz-ba}}))))
+          :class-name             class-name
+          :disallowed-class-names disallowed
+          :content                sz-ba}}))))
 
 (defn ^:public read-quarantined-serializable-object-unsafe!
   "Given a quarantined Serializable object like
@@ -1201,7 +1385,7 @@
     (let [{:keys [class-name content]} m]
       (when  (and class-name content)
         (let [sz-ba content]
-          (read-sz!! (ByteArrayInputStream. sz-ba) class-name))))))
+          (read-sz!! (ByteArrayInputStream. sz-ba) class-name nil))))))
 
 (defn- class-for-name
   "Returns named class iff it implements given interface, otherwise throws.
