@@ -55,8 +55,8 @@ As an example of what it can do, let's take a look at Nippy's own reference [str
              [1 [1 2 [1 2 3 [1 2 3 4 [1 2 3 4 5 "ಬಾ ಇಲ್ಲಿ ಸಂಭವಿಸ"] {} #{} [] ()]]]]]
 
  :regex          #"^(https?:)?//(www\?|\?)?"
- :sorted-set     (sorted-set 1 2 3 4 5)
- :sorted-map     (sorted-map :b 2 :a 1 :d 4 :c 3)
+ :sorted-set     (sorted-set 1 2 3 4 5)           ; NB sorted colls thaw with default sort order,
+ :sorted-map     (sorted-map :b 2 :a 1 :d 4 :c 3) ; custom comparators (`sorted-map-by`, etc.) aren't kept
  :lazy-seq-empty (map identity ())
  :lazy-seq       (repeatedly 64 #(do nil))
  :queue-empty    (into clojure.lang.PersistentQueue/EMPTY [:a :b :c :d :e :f :g])
