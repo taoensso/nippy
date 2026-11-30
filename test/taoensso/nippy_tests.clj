@@ -800,6 +800,11 @@
 
       (finally (restore)))))
 
+(deftest _types-legacy-deftype-without-class
+  ;; No field count in legacy payloads => fields can't be skipped without class
+  (let [ba (byte-array (cons sc/id-deftype_ (nippy/fast-freeze "no.such.Type")))]
+    (is (throws? Exception (nippy/fast-thaw ba)))))
+
 (deftest _types-long-extremes
   ;; Tight packing negates negative longs to pack them, so `Long/MIN_VALUE`
   ;; needs its own (unpacked) path

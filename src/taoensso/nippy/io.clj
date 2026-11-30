@@ -1221,46 +1221,36 @@
     vals))
 
 (defn read-deftype [^IByteReader ibr class-name legacy?]
-  (if legacy? ; No field count in payload
+  (let [num-fields
+        (if legacy?
+          ;; No field count in payload so we need the class. Without it there's
+          ;; no way to skip the fields, so best we can do is throw.
+          (count (impl/get-basis-fields (clojure.lang.RT/classForName class-name)))
+          (read-sm-ucount ibr))
+
+        field-vals (read-deftype-fields ibr num-fields)] ; Always read all fields first
+
     (try
       (let [c   (clojure.lang.RT/classForName class-name)
             ctr (aget (.getConstructors c) 0)
             num-fields-exp (count (impl/get-basis-fields c))]
 
-        (.newInstance ^java.lang.reflect.Constructor ctr
-          (read-deftype-fields ibr num-fields-exp)))
+        (if (== num-fields num-fields-exp)
+          (.newInstance ^java.lang.reflect.Constructor ctr field-vals)
+          {:nippy/unthawable
+           {:type       :deftype
+            :class-name class-name
+            :cause      :field-num-mismatch
+            :field-num  {:expected num-fields-exp, :actual num-fields}
+            :content    (vec field-vals)}}))
 
-      (catch Exception e
+      (catch Exception e ; e.g. class not found, constructor failure
         {:nippy/unthawable
          {:type       :deftype
           :class-name class-name
           :cause      :exception
-          :exception  e}}))
-
-    (let [num-fields (read-sm-ucount      ibr)
-          field-vals (read-deftype-fields ibr num-fields) ; Always read all fields first
-          ]
-      (try
-        (let [c   (clojure.lang.RT/classForName class-name)
-              ctr (aget (.getConstructors c) 0)
-              num-fields-exp (count (impl/get-basis-fields c))]
-
-          (if (== num-fields num-fields-exp)
-            (.newInstance ^java.lang.reflect.Constructor ctr field-vals)
-            {:nippy/unthawable
-             {:type       :deftype
-              :class-name class-name
-              :cause      :field-num-mismatch
-              :field-num  {:expected num-fields-exp, :actual num-fields}
-              :content    (vec field-vals)}}))
-
-        (catch Exception e ; e.g. class not found, constructor failure
-          {:nippy/unthawable
-           {:type       :deftype
-            :class-name class-name
-            :cause      :exception
-            :content    (vec field-vals)
-            :exception  e}})))))
+          :content    (vec field-vals)
+          :exception  e}}))))
 
 (enc/declare-remote ^:dynamic taoensso.nippy/*incl-metadata?*)
 
