@@ -9,7 +9,7 @@
 
   :dependencies
   [[org.clojure/tools.reader "1.6.0"]
-   [com.taoensso/encore      "3.171.0"]
+   [com.taoensso/encore      "3.173.1"]
    [org.tukaani/xz           "1.12"]
    [io.airlift/aircompressor "2.0.3"]]
 
@@ -18,9 +18,9 @@
 
   :profiles
   {;; :default [:base :system :user :provided :dev]
-   :provided {:dependencies [[org.clojure/clojure "1.12.5"]]}
-   :c1.13    {:dependencies [[org.clojure/clojure "1.13.0-alpha4"]]}
-   :c1.12    {:dependencies [[org.clojure/clojure "1.12.5"]]}
+   :provided {:dependencies [[org.clojure/clojure "1.12.7"]]}
+   :c1.13    {:dependencies [[org.clojure/clojure "1.13.0-alpha11"]]}
+   :c1.12    {:dependencies [[org.clojure/clojure "1.12.7"]]}
    :c1.11    {:dependencies [[org.clojure/clojure "1.11.4"]]}
    :c1.10    {:dependencies [[org.clojure/clojure "1.10.3"]]}
 

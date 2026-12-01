@@ -21,7 +21,7 @@
     DataOutputStream DataInputStream
     ByteArrayOutputStream ByteArrayInputStream]))
 
-(enc/assert-min-encore-version [3 171 0])
+(enc/assert-min-encore-version [3 173 1])
 
 (comment
   (set! *warn-on-reflection* true)
