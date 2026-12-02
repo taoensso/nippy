@@ -602,6 +602,7 @@
 
   Deserializes given frozen Nippy byte array to its original Clojure data type.
   To thaw custom types, extend the Clojure reader or see `extend-thaw`.
+  Please always avoid thawing untrusted data if possible!
 
   Opts include:
     `:v1-compatibility?` - support data frozen by VERY old Nippy versions? (default false)

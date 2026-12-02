@@ -7,6 +7,12 @@ But please note that the **converse is not generally true**:
 - Nippy `vX` **should** be able to read all data from Nippy `vY<=X` (backwards compatibility)
 - Nippy `vX` **may/not** be able to read all data from Nippy `vY>X` (forwards compatibility)
 
+# Untrusted data
+
+Please always **avoid thawing untrusted data** if at all possible!
+
+While Nippy includes some protection against certain malicious inputs (e.g. the [Serializable allowlist](https://taoensso.github.io/nippy/taoensso.nippy.html#var-*thaw-serializable-allowlist*)), reading untrusted data means potentially reading *malicious* data - and that's just inherently very difficult to do with complete safety.
+
 # Rolling updates and rollback
 
 From time to time, Nippy may introduce:
