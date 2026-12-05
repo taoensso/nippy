@@ -1070,6 +1070,9 @@
   [(=      (stress-data {:comparable? true}) (stress-data {:comparable? true}))
    (let [d (stress-data {:comparable? true})] (= (thaw (freeze d)) d))])
 
+;; Faraday 1.12.3 uses this private var to recognize Nippy data.
+(def ^:private try-parse-header sc/try-parse-header)
+
 ;;;; Deprecated
 
 (enc/deprecated

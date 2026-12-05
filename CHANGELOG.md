@@ -2,6 +2,15 @@ This project uses [**Break Versioning**](https://www.taoensso.com/break-versioni
 
 ---
 
+# `v3.10.1` (2026-12-05)
+
+- **Dependency**: [on Clojars](https://clojars.org/com.taoensso/nippy/versions/3.10.1)
+- **Versioning**: [Break Versioning](https://www.taoensso.com/break-versioning)
+
+Trivial **hotfix release** to fix a missing var for Faraday users.
+
+---
+
 # `v3.10.0` (2026-12-02)
 
 - **Dependency**: [on Clojars](https://clojars.org/com.taoensso/nippy/versions/3.10.0)
